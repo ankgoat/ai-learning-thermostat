@@ -222,8 +222,8 @@ int main(void)
   /* Phase 4: bring up OPAMP1 (follower, buffering the NTC divider on PA0)
      and calibrate ADC1 before first use. Calibration must run before any
      conversion, or the oversampled result carries the ADC's offset error. */
-  /* OPAMP1 bypassed: NTC divider is now wired direct to PA4/ADC_IN9, so the
-     follower on PA0/PA3 is no longer in the signal chain. Leaving it stopped
+  /* OPAMP1 bypassed: the NTC divider is wired direct to PC1/ADC1_IN2, so the
+     follower on PA0/PA3 is not in the signal chain. Leaving it stopped
      avoids any contention on shared analog resources. */
   // HAL_OPAMP_Start(&hopamp1);
   HAL_ADCEx_Calibration_Start(&hadc1, ADC_SINGLE_ENDED);
@@ -337,9 +337,8 @@ int main(void)
              (unsigned)(vmax - vmin));
 
       /* Phase 4/5 integration: convert the burst-mean raw code through the
-         NTC beta-equation driver. Single-point calibrated (R0/T0 anchored at
-         22.8 C room temp, BME280 cross-check) with datasheet-nominal beta --
-         see thermistor.h. Accurate near room temp; indicative further out. */
+         NTC beta-equation driver. UNVERIFIED: the R0/T0 anchor is not a
+         calibration and beta is datasheet-nominal -- see thermistor.h. */
       float tntc = Thermistor_ConvertCode(mean);
       if (tntc <= THERM_INVALID_C)
       {
