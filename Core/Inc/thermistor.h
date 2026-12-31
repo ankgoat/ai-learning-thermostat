@@ -2,15 +2,15 @@
  * thermistor.h
  *
  * NTC thermistor conversion driver for the analog front end.
- * Ratiometric divider: R_FIXED (top) + NTC (bottom, R2 slot) -> ADC (PA4/IN9).
+ * Ratiometric divider: R_FIXED (top) + NTC (bottom, R2 slot) -> ADC (PC1/ADC1_IN2).
  *
- * *** CALIBRATION STATUS: SINGLE-POINT CALIBRATED, NOMINAL BETA. ***
- * R0/T0 are anchored to a real measured point: at a settled room
- * temperature of 22.8 C (cross-checked against the BME280 reading at
- * the same instant), the divider produced code 48650, which with the
- * measured fixed resistor (9910 ohms) implies R_ntc = 28579 ohms.
- * Those are the R0/T0 constants below -- so the absolute reading is
- * correct at room temperature and accurate in its neighborhood.
+ * *** CALIBRATION STATUS: UNVERIFIED. NOT CALIBRATED. ***
+ * R0/T0 below come from one room-temperature reading: at 22.8 C (BME280),
+ * the divider produced code 48650, which with the measured fixed resistor
+ * (9910 ohms) implies R_ntc = 28579 ohms. Later measurements supported a
+ * 100 kOhm bead and a poor header connection, so this anchor must not be
+ * treated as a calibration. Analog temperature readings are unverified
+ * until the connection is fixed and R0/T0 are re-measured.
  *
  * THERM_BETA remains the datasheet-nominal 3950. A valid TWO-point beta
  * fit was not performed, because the only available reference (BME280)
@@ -56,10 +56,10 @@
  * of the R->T curve away from the anchor point. */
 #define THERM_BETA              3950.0f
 
-/* Reference point (T0, R0): the single-point room-temperature anchor.
+/* Reference point (T0, R0): placeholder anchor, NOT a calibration.
  * R0 = R_fixed * code / (fullscale - code) at code=48650 => 28579 ohms,
- * measured at T0 = 22.8 C (BME280 cross-check). The R->T curve passes
- * exactly through this point by construction. */
+ * recorded at T0 = 22.8 C (BME280). Re-measure for the 100 kOhm bead once
+ * the header connection is fixed. */
 #define THERM_R0_OHMS           28579.0f   /* ohms at T0 */
 #define THERM_T0_KELVIN         295.95f    /* 22.8 C */
 
