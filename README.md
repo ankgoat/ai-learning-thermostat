@@ -7,7 +7,7 @@
 
 ## What this is
 
-An ultra-low-power environmental sensing node that measures temperature **two ways** — a digital I²C BME280 and a discrete analog NTC thermistor into a 16-bit oversampled ADC — to characterize the tradeoff between an integrated digital sensor and a hand-built analog front end.
+An ultra-low-power environmental sensing node that measures temperature **two ways** — a digital I²C BME280 and a discrete analog NTC thermistor into a 16-bit oversampled ADC — to characterize the tradeoff between an integrated digital sensor and a hand-built analog front end. The analog temperature reading is still unverified (see [Known limitations](#known-limitations-stated-not-hidden)); the BME280 is the trusted sensor.
 
 The node runs a **tiered power state machine** (Stop 2 deep sleep with LPTIM periodic wake), captures samples in **DMA bursts**, and its per-tier current draw was **measured directly on the bench** with an explicit accounting of which figures are measured versus taken from the datasheet — then rolled into a duty-cycle model that projects battery life.
 
@@ -73,9 +73,13 @@ Three facts discovered here shaped every later phase:
 ### Phase 4 — Analog front end
 Goal: buffer a discrete NTC thermistor divider through the on-chip OPAMP1 (follower mode) and read it via oversampled ADC, as a point of comparison against the BME280.
 
-**Signal chain proven; sensing element not.** The OPAMP→ADC chain was validated end-to-end (sane raw codes, healthy ±30-count dither consistent with real oversampled noise, correct post-boot settling). But the physical NTC in the R2 slot failed on its own merits: a pinch test that produced a clean +4 °C spike on the adjacent BME280 produced **nothing** on the NTC leg; an off-circuit DMM reading came back ~93–97 kΩ unstable (expected ~10 kΩ, ~10× off); and a long ambient-drift capture moved in the *wrong direction* for this divider topology. All three point away from the sensor, not the circuit.
+**Signal chain proven; analog temperature sensing not.** The OPAMP→ADC chain was validated end-to-end (sane raw codes, healthy ±30-count dither consistent with real oversampled noise, correct post-boot settling). The NTC leg did not behave as expected: a pinch test that produced a clean +4 °C spike on the adjacent BME280 produced **nothing** on the NTC leg, an off-circuit DMM reading came back ~93–97 kΩ and unstable, and a long ambient-drift capture moved in the *wrong direction* for this divider topology.
 
-**The engineering call, and why it's a good story:** rather than fit a beta constant to admittedly-bad drift data, the driver shipped with clearly-marked nominal placeholders (`THERM_BETA = 3950`) and a working two-point calibration hook — judged more defensible than a silently-wrong "calibrated" number. This was also correctly identified as the same class of fix needed later: a Session 8 investigation subsequently found the real root cause was a **connector-seating fault** (see [Known limitations](#known-limitations-stated-not-hidden)), confirming the original decision not to trust the data was the right call.
+**Initial interpretation:** the NTC was expected to be ~10 kΩ, so the ~93–97 kΩ reading looked about 10× off and the sensing element was treated as faulty.
+
+**What subsequent measurements supported:** a 100 kΩ bead and a poor header connection (see [Known limitations](#known-limitations-stated-not-hidden)). Analog temperature sensing stays unverified until that connection is fixed.
+
+The driver ships with a datasheet-nominal `THERM_BETA = 3950` and a two-point calibration hook rather than a beta fitted to unreliable drift data. Its current `THERM_R0_OHMS`/`THERM_T0_KELVIN` anchor predates this finding and should not be treated as a calibration.
 
 ### Phase 5 — ADC + DMA burst capture
 Replaced the single polled ADC read with a 64-sample DMA burst per cycle (Normal mode, Half Word alignment), computing burst statistics (mean, min, max, peak-to-peak) as a reusable noise-floor tool.
@@ -130,13 +134,13 @@ Turned the working state machine into measured, defensible numbers using the **J
 - **Sense-resistor current measurement.** When the meter's mA path proved unreliable at low current, a small known series resistor (10–100 Ω, **never** kΩ — a first attempt at 10 kΩ would have browned out the board) plus a clean DC-volts reading gave `I = V/R`. The burden-voltage caveat is stated in the writeup rather than hidden.
 - **Pin mapping.** The Arduino "A4" header hole routes to **PC1 (ADC1_IN2)** on the Nucleo-144, not PA4 — mapped by checking the actual schematic before trusting a channel assignment.
 - **GPIO hygiene pattern.** Any CubeMX-generated `GPIO_MODE_INPUT`/`NOPULL` pin that's functionally unused should be re-asserted to `GPIO_MODE_ANALOG` inside a `USER CODE` block — disables the input buffer (lowest-leakage state) and survives CubeMX regeneration. Used for both the NTC's PC1 pin and the unused USB over-current pin.
-- **Don't fit a calibration constant to bad data.** When the Phase 4 NTC's resistance and thermal-drift direction were both wrong, the decision was to ship clearly-marked nominal placeholders rather than calibrate against data known to be unreliable — a more defensible engineering call than a silently-wrong "calibrated" number, and one that turned out to be correct once the real hardware fault was found later.
+- **Don't fit a calibration constant to bad data.** When the Phase 4 NTC readings and thermal-drift direction didn't match expectations, the decision was to ship clearly-marked nominal placeholders rather than calibrate against data known to be unreliable — a more defensible engineering call than a silently-wrong "calibrated" number. Later measurements pointed to a poor header connection, so the data was not safe to calibrate against.
 
 ---
 
 ## Known limitations (stated, not hidden)
 
-- **NTC analog path — deferred on a connector fault, not a design fault.** The divider is validated (3.0 V at the tap, correct topology for the 100 kΩ bead, clean ADC/OPAMP signal chain proven independently of the sensing element). The root cause, isolated to the pin-seating level with a multimeter, is a male-male jumper not making reliable contact in the Nucleo's Zio/Arduino female header — confirmed by a 3.0 V junction reading against only ~0.13–0.18 V actually reaching the board pin. Fix path: fatter-pin jumpers or a header-pin adapter, verified by meter before trusting any reading, then re-anchor `THERM_R0_OHMS`/`THERM_T0_KELVIN` for the 100 kΩ bead. Fully decoupled from the power characterization and everything else on the critical path.
+- **NTC analog path — deferred on a connector fault, not a design fault.** The divider is validated (3.0 V at the tap, correct topology for the 100 kΩ bead, clean ADC/OPAMP signal chain proven independently of the sensing element). The root cause, isolated to the pin-seating level with a multimeter, is a male-male jumper not making reliable contact in the Nucleo's Zio/Arduino female header — confirmed by a 3.0 V junction reading against only ~0.13–0.18 V actually reaching the board pin. Fix path: fatter-pin jumpers or a header-pin adapter, verified by meter before trusting any reading, then re-anchor `THERM_R0_OHMS`/`THERM_T0_KELVIN` for the 100 kΩ bead. Until then, analog temperature sensing is unverified. Fully decoupled from the power characterization and everything else on the critical path.
 - **Stop 2 current is datasheet, not measured** — below the bench meter's floor (no µA range). Per the headline insight, this does not move the battery-life estimate materially.
 - **VREF assumed 3.3 V nominal**, not independently measured — a direct VREF measurement would tighten every derived Phase 7 figure.
 - **Steady-state current, not integrated energy.** The DMM gives steady-state current points, not a current-vs-time trace; a true energy-per-wake-cycle figure would need an integrating instrument (e.g. Nordic PPK2, Joulescope). The battery-life projection here is computed analytically from measured tier current × measured tier duration and is stated as such.
